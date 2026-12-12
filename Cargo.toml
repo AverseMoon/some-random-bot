@@ -1,0 +1,11 @@
+[package]
+name = "some-random-bot"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+serenity = "0.12.5"
+tokio = { version = "1.54.1", features = ["full"] }
+anyhow = "1.0.105"
+thiserror = "2.0.21"
+async-trait = "0.1.92"
