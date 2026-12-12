@@ -1,4 +1,5 @@
 pub mod ping;
+pub mod lobotomy;
 
 use std::collections::HashMap;
 use serenity::all::*;

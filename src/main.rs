@@ -5,6 +5,7 @@ mod commands;
 use std::{env, fs};
 use serenity::all::*;
 use crate::commands::*;
+use crate::commands::lobotomy::LobotomyCommand;
 use crate::commands::ping::PingCommand;
 
 const PREFIX: &str = "^";
@@ -55,6 +56,7 @@ async fn main() -> Result<()> {
 
     // register your commands here!
     handler.commands.register("ping", PingCommand);
+    handler.commands.register("lobotomy", LobotomyCommand);
 
     let mut client = Client::builder(super_duper_extremely_secret_do_not_share_this_ever_token.trim(), intents)
         .event_handler(handler)
