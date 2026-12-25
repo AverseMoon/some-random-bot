@@ -8,4 +8,8 @@ impl Command for LobotomyCommand {
         ctx.reply("So thats what they did to me").await?;
         Ok(())
     }
+
+    fn long_help_text(&self) -> Option<Cow<'_, str>> {
+        Some(Cow::Borrowed("ask iski"))
+    }
 }

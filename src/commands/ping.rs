@@ -8,4 +8,8 @@ impl Command for PingCommand {
         ctx.reply("Pong :ping_pong:").await?;
         Ok(())
     }
+
+    fn short_help_text(&self) -> Option<Cow<'_, str>> {
+        Some(Cow::Borrowed("you know what a ping command is"))
+    }
 }

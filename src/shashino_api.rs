@@ -145,7 +145,7 @@ impl CurrencyProvider for Shashino {
         let chips = self.get_user(user).await.ok()?.chips;
         if chips < 0 {
             eprintln!("whoever the hell <@{user}> is, they have negative balance");
-            None
+            Some(0)
         } else {
             Some(chips as u64)
         }

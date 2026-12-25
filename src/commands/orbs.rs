@@ -57,4 +57,12 @@ impl Command for OrbsCommand {
             Some(..) => CommandError::ns("invalid subcommand, valid ones are: import/export/transfer"),
         }
     }
+
+    fn short_help_text(&self) -> Option<Cow<'_, str>> {
+        Some(Cow::Borrowed("tools for working with orbs"))
+    }
+
+    fn long_help_text(&self) -> Option<Cow<'_, str>> {
+        Some(Cow::Borrowed("tools for working with orbs\nusages:\n- `orbs`: gets your orb count\n- `orbs <import/export> <currency> <amount>`: transfer orbs between other bot currencies\n- `orbs transfer <user> <amount>`: transfer orbs to somebody else"))
+    }
 }

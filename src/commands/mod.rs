@@ -6,6 +6,7 @@ pub mod wikirun;
 pub mod saveme;
 pub mod orbs;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 use serenity::all::*;
@@ -19,8 +20,8 @@ use crate::config::{BotConfig, GuildConfig, MemberConfig, UserConfig};
 pub trait Command: Send + Sync {
     async fn execute(&self, ctx: CommandContext<'_>) -> CommandResult<()>;
     
-    fn short_help_text(&self) -> Option<String> { None }
-    fn long_help_text(&self) -> Option<String> { None }
+    fn short_help_text(&self) -> Option<Cow<str>> { None }
+    fn long_help_text(&self) -> Option<Cow<str>> { None }
 }
 
 #[derive(Debug, Error)]
