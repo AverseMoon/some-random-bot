@@ -1,14 +1,26 @@
 pub mod ping;
 pub mod lobotomy;
+pub mod kys;
+pub mod help;
+pub mod wikirun;
+pub mod saveme;
+pub mod orbs;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use serenity::all::*;
 use anyhow::{anyhow, Result};
 use thiserror::Error;
+use tokio::sync::RwLock;
+use crate::Bot;
+use crate::config::{BotConfig, GuildConfig, MemberConfig, UserConfig};
 
 #[async_trait::async_trait]
 pub trait Command: Send + Sync {
     async fn execute(&self, ctx: CommandContext<'_>) -> CommandResult<()>;
+    
+    fn short_help_text(&self) -> Option<String> { None }
+    fn long_help_text(&self) -> Option<String> { None }
 }
 
 #[derive(Debug, Error)]
@@ -22,6 +34,8 @@ pub enum CommandError {
 }
 
 impl CommandError {
+    pub fn ns<R>(err: impl Into<String>) -> Result<R, Self> { Self::n(anyhow!(err.into())) }
+    pub fn n<R, T: Into<anyhow::Error>>(err: T) -> Result<R, Self> { Err(CommandError::Notify(err.into())) }
     pub fn notify<T: Into<anyhow::Error>>(err: T) -> Self {
         CommandError::Notify(err.into())
     }
@@ -53,6 +67,12 @@ pub struct CommandContext<'a> {
     pub args: &'a str,
     pub ctx: &'a Context,
     pub msg: &'a Message,
+    pub bot: &'a Bot,
+    
+    pub bot_config: Arc<RwLock<BotConfig>>,
+    pub user_config: Arc<RwLock<UserConfig>>,
+    pub guild_config: Arc<RwLock<GuildConfig>>,
+    pub member_config: Arc<RwLock<MemberConfig>>,
 }
 
 impl<'a> CommandContext<'a> {

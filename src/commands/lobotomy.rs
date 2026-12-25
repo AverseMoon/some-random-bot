@@ -1,4 +1,4 @@
-use crate::commands::{Command, CommandContext, CommandResult};
+use crate::commands::*;
 
 pub struct LobotomyCommand;
 

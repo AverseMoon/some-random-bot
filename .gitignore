@@ -1,5 +1,6 @@
-# bot tokens (don't ever share)
+# bot stuff
 .token
+/data
 
 /target
 /.idea
