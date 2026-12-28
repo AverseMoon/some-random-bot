@@ -15,3 +15,4 @@ serde_with = "3.25.0"
 serde_json = "1.0.157"
 dashmap = "7.0.0-rc2"
 reqwest = { version = "0.13.5", features = ["json"] }
+groqai = "0.1.10"

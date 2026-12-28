@@ -6,12 +6,38 @@ use std::mem::DropGuard;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use groqai::{GroqClient, GroqClientBuilder};
 use serde_with::{serde_as, DurationSeconds, TryFromIntoRef};
 use tokio::sync::RwLock;
 use crate::shashino_api::{Shashino, ShashinoConfig};
 
 #[serde_as]
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroqConfig {
+    pub api_key: String,
+    #[serde_as(as = "DurationSeconds<u64>")]
+    pub timeout: Duration,
+    pub model: String,
+}
+
+impl TryFrom<GroqConfig> for Arc<(GroqConfig, GroqClient)> {
+    type Error = anyhow::Error;
+
+    fn try_from(value: GroqConfig) -> Result<Self, Self::Error> {
+        Ok(Arc::new((value.clone(), GroqClientBuilder::new(value.api_key)?.timeout(value.timeout).build()?)))
+    }
+}
+
+impl TryFrom<&Arc<(GroqConfig, GroqClient)>> for GroqConfig {
+    type Error = !;
+
+    fn try_from(value: &Arc<(GroqConfig, GroqClient)>) -> Result<Self, Self::Error> {
+        Ok(value.0.clone())
+    }
+}
+
+#[serde_as]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BotConfig {
     #[serde_as(as = "DurationSeconds<u64>")]
@@ -22,11 +48,13 @@ pub struct BotConfig {
 
     #[serde_as(as = "Option<TryFromIntoRef<ShashinoConfig>>")]
     pub shashino: Option<Arc<Shashino>>,
+    #[serde_as(as = "Option<TryFromIntoRef<GroqConfig>>")]
+    pub groq: Option<Arc<(GroqConfig, GroqClient)>>,
 }
 
 impl Default for BotConfig {
     fn default() -> Self {
-        Self { autosave_interval: Duration::from_secs(60), default_user_config: Default::default(), default_guild_config: Default::default(), shashino: None }
+        Self { autosave_interval: Duration::from_secs(60), default_user_config: Default::default(), default_guild_config: Default::default(), shashino: None, groq: None }
     }
 }
 
@@ -79,7 +107,7 @@ impl Default for MemberConfig {
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MemberId(pub GuildId, pub UserId);
 
-#[derive(Default, Debug)]
+#[derive(Default)]
 pub struct ConfigManager {
     pub bot_config: Arc<RwLock<BotConfig>>,
     pub user_configs: DashMap<UserId, Arc<RwLock<UserConfig>>>,

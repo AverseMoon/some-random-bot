@@ -5,6 +5,7 @@ pub mod help;
 pub mod wikirun;
 pub mod saveme;
 pub mod orbs;
+pub mod sue;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
