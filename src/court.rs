@@ -1,15 +1,15 @@
-use std::sync::Arc;
-use anyhow::anyhow;
+use crate::{Bot, MessageWatcher};
 use async_trait::async_trait;
 use groqai::{ChatMessage, GroqError, MessageContent, Role};
-use serenity::all::{Context, Message, MessageId, UserId};
-use tokio::sync::{RwLock, RwLockReadGuard};
-use crate::{Bot, Emote, MessageWatcher};
-use crate::commands::CommandError;
+use serenity::all::{Context, Message, UserId};
+use std::sync::Arc;
+use tokio::sync::RwLock;
+use crate::emotes::Emote;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaseParty {
-    Plaintiff, Defendant, ThirdParty(UserId),
+    Plaintiff,
+    Defendant, ThirdParty(UserId),
 }
 
 impl CaseParty {
@@ -34,28 +34,42 @@ pub struct CourtCase {
 #[async_trait]
 impl MessageWatcher for CourtCase {
     async fn replied_to(self: Arc<Self>, bot: &Bot, ctx: &Context, message: &Message, reply: &Message) {
+        if reply.author.bot && reply.author.id != 1520135212023939164 { return }
+
         let mut g = bot.watched_messages.write().await;
         if reply.content.trim().eq_ignore_ascii_case("verdict") && (reply.author.id == self.plaintiff || reply.author.id == self.defendant) {
-            g.remove(&message.id);
+            if g.remove(&message.id).is_none() { return }
             let typing = reply.channel_id.start_typing(&ctx.http);
             let guilty_one = if rand::random::<bool>() { "defendant" } else { "plaintiff" };
 
             let groq = bot.config.bot_config.read().await.groq.clone();
             if let Some(groq) = groq {
                 let guild = ctx.http.get_guild(reply.guild_id.expect("something is REALLY wrong (no guild id?)")).await.expect("something is REALLY wrong (could not find guild)");
+                let plaintiff = match ctx.http.get_member(guild.id, self.plaintiff).await {
+                    Ok(member) => member.nick.or(member.user.global_name).unwrap_or(member.user.name),
+                    Err(e) => { eprintln!("{}", e); "?".into() }
+                };
+                let defendant = match ctx.http.get_member(guild.id, self.defendant).await {
+                    Ok(member) => member.nick.or(member.user.global_name).unwrap_or(member.user.name),
+                    Err(e) => { eprintln!("{}", e); "?".into() }
+                };
                 let mut msgs = vec![
-                    ChatMessage::new_text(Role::System, "You are an unfathomably biased, unprofessional, and unqualified discord judge that swears a lot. Your job is to justify why a specific party won a fake court case, and determine the punishment for the loser. You are allowed to make laws and such up to your heart's content with the provided information. You may mention people with <@id>, and use any discord markdown. Additionally, keep down on the emojis, and don't use professional english or terms."),
-                    ChatMessage::new_text(Role::System, format!("server name: '{}'{}\nplaintiff: {}, defendant: {}, the {guilty_one} has been determined guilty\ncase reason: {}", guild.name, guild.description.map_or_else(|| "".to_string(), |d| format!(", server description: '{d}'")), self.plaintiff, self.defendant, self.reason)),
+                    ChatMessage::new_text(Role::System, include_str!("courtsysprompt.txt")),
+                    ChatMessage::new_text(Role::System, format!("server name: '{}'{}{}\nplaintiff: {} ({}), defendant: {} ({}), channel: {} ({}), the {guilty_one} has been determined guilty\ncase reason: {}",
+                                                                guild.name, guild.description.map_or_else(|| "".to_string(), |d| format!(", server description: '{d}'")),
+                                                                bot.config.get_guild_config(&guild.id).await.read().await.extra_court_information.as_ref().map_or_else(|| "".to_string(), |i| format!(", extra info: '{i}'")),
+                                                                self.plaintiff, plaintiff, self.defendant, defendant, reply.channel_id,
+                                                                reply.channel(&ctx.http).await.ok().and_then(|c| c.guild()).map(|c| c.name).unwrap_or_else(|| "?".into()), self.reason)),
                 ];
 
                 for (party, msg) in self.messages.read().await.iter() {
                     msgs.push(ChatMessage::new_text(Role::User, format!("sent by: {}\n{msg}", party.as_readable())));
                 }
 
-                match groq.1.chat(&groq.0.model).messages(msgs).send().await {
+                match groq.1.chat(&groq.0.model).temperature(rand::random_range(0.0..1.6)).messages(msgs).send().await {
                     Ok(response) => {
                         if let Some(choice) = response.choices.first() && let MessageContent::Text(message) = &choice.message.content {
-                            let _ = reply.reply(&ctx, message).await;
+                            reply.reply(&ctx, message.chars().take(2000).collect::<String>()).await.unwrap();
                         } else {
                             eprintln!("groqai didnt output what was expected?");
                             let _ = reply.reply(&ctx, format!("the ai model is not cooperating so {guilty_one} is guilty")).await;
@@ -63,7 +77,7 @@ impl MessageWatcher for CourtCase {
                     },
                     Err(GroqError::RateLimited) => {
                         eprintln!("out of tokens");
-                        let _ = reply.reply(&ctx, format!("im outta tokens sorry, so {guilty_one} is guilty then")).await;
+                        let _ = reply.reply(&ctx, format!("im outta tokens sorry, so {guilty_one} is guilty i suppose")).await;
                     },
                     Err(err) => {
                         eprintln!("{}", err);

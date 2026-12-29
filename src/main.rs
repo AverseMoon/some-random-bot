@@ -4,102 +4,25 @@ mod shashino_api;
 mod orbs;
 pub mod court;
 pub mod util;
+pub mod emotes;
 
-use std::{env, fs, mem};
-use std::collections::HashMap;
-use std::ops::{Index, IndexMut};
-use std::path::{Path, PathBuf};
-use std::process::exit;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use anyhow::anyhow;
-use serde::Deserialize;
-use serenity::all::*;
-use tokio::runtime::Handle;
-use tokio::sync::{Notify, RwLock, RwLockReadGuard};
-use crate::commands::*;
 use crate::commands::help::HalpCommand;
 use crate::commands::kys::KysCommand;
-use crate::commands::lobotomy::LobotomyCommand;
 use crate::commands::orbs::OrbsCommand;
-use crate::commands::ping::PingCommand;
 use crate::commands::saveme::SaveMeCommand;
 use crate::commands::sue::SueCommand;
-use crate::config::{ConfigManager, GuildConfig, MemberId};
+use crate::commands::*;
+use crate::config::{ConfigManager, MemberId};
 use crate::orbs::CurrencyProvider;
-
-macro_rules! emotes {
-    ($vis:vis $name:ident [$($e:ident),*$(,)?]) => {
-        #[allow(non_camel_case_types)]
-        #[repr(usize)]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        $vis enum $name {
-            $($e,)*
-            __LAST,
-        }
-
-        impl Emote {
-            pub fn by_name(name: &str) -> Option<Self> {
-                match name {
-                    $(stringify!($e) => Some(Self::$e),)*
-                    _ => None,
-                }
-            }
-
-            pub fn from_usize(x: usize) -> Option<Self> {
-                if x < Self::__LAST as usize {
-                    Some(unsafe { mem::transmute(x) })
-                } else {
-                    None
-                }
-            }
-        }
-    };
-}
-
-emotes!(pub Emote [
-    neuroNOTED,
-]);
-
-#[derive(Clone, Debug, Default)]
-pub struct Emotes([Option<Emoji>; Emote::__LAST as usize]);
-impl Emotes {
-    pub async fn load(&mut self, ctx: &Context) -> anyhow::Result<()> {
-        for emoji in ctx.get_application_emojis().await? {
-            if let Some(emote) = Emote::by_name(&emoji.name) {
-                self[emote] = Some(emoji);
-            }
-        }
-
-        let mut err: Option<String> = None;
-        for (emote, emoji) in self.0.iter().enumerate() {
-            let emote: Emote = unsafe { mem::transmute(emote) };
-            if emoji.is_none() {
-                err = Some(format!("{} {emote:?}", err.as_ref().map(|s| s.as_str()).unwrap_or("missing emotes:")));
-            }
-        }
-
-        if let Some(err) = err {
-            Err(anyhow!(err))?
-        } else {
-            Ok(())
-        }
-    }
-}
-
-impl Index<Emote> for Emotes {
-    type Output = Option<Emoji>;
-
-    fn index(&self, index: Emote) -> &Self::Output {
-        &self.0[index as usize]
-    }
-}
-
-impl IndexMut<Emote> for Emotes {
-    fn index_mut(&mut self, index: Emote) -> &mut Self::Output {
-        &mut self.0[index as usize]
-    }
-}
+use serenity::all::*;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::exit;
+use std::sync::Arc;
+use std::time::Duration;
+use std::{env, fs};
+use tokio::sync::{Notify, RwLock};
+use crate::emotes::Emotes;
 
 /// a trait to watch messages
 #[async_trait]
@@ -246,7 +169,7 @@ impl EventHandler for BotWrapper {
         }
     }
 
-    async fn ready(&self, ctx: Context, data_about_bot: Ready) {
+    async fn ready(&self, ctx: Context, _: Ready) {
         let mut bot = self.0.write().await;
         if let Err(e) = bot.emotes.load(&ctx).await {
             eprintln!("{}", e);
@@ -256,20 +179,17 @@ impl EventHandler for BotWrapper {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let super_duper_extremely_secret_do_not_share_this_ever_token =
-        env::var("BOT_TOKEN").unwrap_or_else(|_| fs::read_to_string("./.token").expect("No token found"));
     let data_folder: PathBuf = env::var("BOT_INSTANCE_FOLDER").map(|f| f.into()).unwrap_or_else(|_| "./data".into());
 
     let intents = GatewayIntents::GUILD_MESSAGES
         | GatewayIntents::DIRECT_MESSAGES
         | GatewayIntents::MESSAGE_CONTENT;
 
-    let mut bot = Bot::load(data_folder).await.unwrap();
+    let mut bot = Bot::load(data_folder).await.expect("failed to load bot");
+    let token = bot.config.bot_config.read().await.super_duper_secret_token_do_not_share_this.trim().to_string();
 
     // register your commands here!
     let commands = &mut bot.commands;
-    commands.register("ping", PingCommand);
-    commands.register("lobotomy", LobotomyCommand);
     commands.register("kys", KysCommand);
     commands.register("help", HalpCommand);
     commands.register("saveme", SaveMeCommand);
@@ -282,11 +202,16 @@ async fn main() -> Result<()> {
         OrbsCommand { currency_providers }
     });
     commands.register("sue", SueCommand);
+    for (name, command) in bot.config.bot_config.read().await.text_commands.clone() { commands.register(name, command); }
 
+    let ss = bot.save_shit.clone();
     let handler = Arc::new(BotWrapper(RwLock::new(bot))); // wrap it in an rwlock for the ^load command
+    let notified = ss.saved.notified();
     tokio::spawn(handler.clone().save_worker());
+    notified.await;
 
-    let mut client = Client::builder(super_duper_extremely_secret_do_not_share_this_ever_token.trim(), intents)
+    if token == "" { panic!("set your bot token in data/configs/bot.json, you can get one from https://discord.com/developers/home"); }
+    let mut client = Client::builder(token, intents)
         .event_handler_arc(handler)
         .await?;
     Ok(client.start().await?)

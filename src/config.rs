@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use anyhow::anyhow;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,7 @@ use std::time::Duration;
 use groqai::{GroqClient, GroqClientBuilder};
 use serde_with::{serde_as, DurationSeconds, TryFromIntoRef};
 use tokio::sync::RwLock;
+use crate::commands::text_command::TextCommand;
 use crate::shashino_api::{Shashino, ShashinoConfig};
 
 #[serde_as]
@@ -36,11 +38,23 @@ impl TryFrom<&Arc<(GroqConfig, GroqClient)>> for GroqConfig {
     }
 }
 
+fn default_autosave_interval() -> Duration { Duration::from_secs(60) }
+fn default_text_commands() -> HashMap<String, TextCommand> {
+    HashMap::from([
+        ("ping".into(), TextCommand::new("pong")),
+        ("lobotomy".into(), TextCommand::new("So thats what they did to me").long_help("ask iski")),
+        ("bees".into(), TextCommand::new("i would send the bee movie script but i dont wanna")),
+    ])
+}
+
 #[serde_as]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BotConfig {
+    pub super_duper_secret_token_do_not_share_this: String,
+
     #[serde_as(as = "DurationSeconds<u64>")]
+    #[serde(default = "default_autosave_interval")]
     pub autosave_interval: Duration,
 
     pub default_user_config: UserConfig,
@@ -50,11 +64,21 @@ pub struct BotConfig {
     pub shashino: Option<Arc<Shashino>>,
     #[serde_as(as = "Option<TryFromIntoRef<GroqConfig>>")]
     pub groq: Option<Arc<(GroqConfig, GroqClient)>>,
+
+    #[serde(default = "default_text_commands")]
+    pub text_commands: HashMap<String, TextCommand>,
 }
 
 impl Default for BotConfig {
     fn default() -> Self {
-        Self { autosave_interval: Duration::from_secs(60), default_user_config: Default::default(), default_guild_config: Default::default(), shashino: None, groq: None }
+        Self {
+            super_duper_secret_token_do_not_share_this: Default::default(),
+            autosave_interval: default_autosave_interval(),
+            default_user_config: Default::default(),
+            default_guild_config: Default::default(),
+            shashino: None, groq: None,
+            text_commands: default_text_commands(),
+        }
     }
 }
 
@@ -84,11 +108,12 @@ impl Default for UserConfig {
 pub struct GuildConfig {
     pub prefix: String,
     pub default_member_config: MemberConfig,
+    pub extra_court_information: Option<String>
 }
 
 impl Default for GuildConfig {
     fn default() -> Self {
-        Self { prefix: "^".to_owned(), default_member_config: Default::default() }
+        Self { prefix: "^".to_owned(), default_member_config: Default::default(), extra_court_information: None }
     }
 }
 

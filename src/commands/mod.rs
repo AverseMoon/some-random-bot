@@ -1,11 +1,10 @@
-pub mod ping;
-pub mod lobotomy;
 pub mod kys;
 pub mod help;
 pub mod wikirun;
 pub mod saveme;
 pub mod orbs;
 pub mod sue;
+pub mod text_command;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -21,8 +20,8 @@ use crate::config::{BotConfig, GuildConfig, MemberConfig, UserConfig};
 pub trait Command: Send + Sync {
     async fn execute(&self, ctx: CommandContext<'_>) -> CommandResult<()>;
     
-    fn short_help_text(&self) -> Option<Cow<str>> { None }
-    fn long_help_text(&self) -> Option<Cow<str>> { None }
+    fn short_help_text(&self) -> Option<Cow<'_, str>> { None }
+    fn long_help_text(&self) -> Option<Cow<'_, str>> { None }
 }
 
 #[derive(Debug, Error)]
