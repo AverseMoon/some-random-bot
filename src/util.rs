@@ -1,4 +1,3 @@
-use serde::Deserialize;
 use serenity::all::{ChannelId, Context, GuildId, User, UserId};
 
 #[derive(Clone, Copy, Default)]

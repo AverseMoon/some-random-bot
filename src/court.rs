@@ -1,8 +1,9 @@
 use crate::{Bot, MessageWatcher};
 use async_trait::async_trait;
 use groqai::{ChatMessage, GroqError, MessageContent, Role};
-use serenity::all::{Context, Message, UserId};
+use serenity::all::{Context, LightMethod, Message, Request, Route, UserId};
 use std::sync::Arc;
+use serde_json::json;
 use tokio::sync::RwLock;
 use crate::emotes::Emote;
 
@@ -69,7 +70,35 @@ impl MessageWatcher for CourtCase {
                 match groq.1.chat(&groq.0.model).temperature(rand::random_range(0.0..1.6)).messages(msgs).send().await {
                     Ok(response) => {
                         if let Some(choice) = response.choices.first() && let MessageContent::Text(message) = &choice.message.content {
-                            reply.reply(&ctx, message.chars().take(2000).collect::<String>()).await.unwrap();
+                            // reply.reply(&ctx, message.chars().take(2000).collect::<String>()).await.unwrap();
+                            let _ = ctx.http.request(Request::new(Route::ChannelMessages { channel_id: reply.channel_id }, LightMethod::Post).body(Some(serde_json::to_vec(&json!({
+                                "flags": 32768,
+                                "message_reference": {
+                                    "message_id": reply.id.to_string(),
+                                    "channel_id": reply.channel_id.to_string(),
+                                    "fail_if_not_exists": false
+                                },
+                                "components": [
+                                    {
+                                        "type": 10,
+                                        "content": format!("<@{}> <@{}>", self.plaintiff, self.defendant),
+                                    },
+                                    {
+                                        "type": 24, // collapsible
+                                        "items": [
+                                            {
+                                                "label": "the judge has spoken...",
+                                                "components": [
+                                                    {
+                                                        "type": 10, // text display
+                                                        "content": message.chars().take(4000).collect::<String>(),
+                                                    }
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                ],
+                            })).unwrap()))).await;
                         } else {
                             eprintln!("groqai didnt output what was expected?");
                             let _ = reply.reply(&ctx, format!("the ai model is not cooperating so {guilty_one} is guilty")).await;

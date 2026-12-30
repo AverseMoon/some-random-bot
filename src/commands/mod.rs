@@ -1,10 +1,10 @@
 pub mod kys;
 pub mod help;
 pub mod wikirun;
-pub mod saveme;
 pub mod orbs;
 pub mod sue;
 pub mod text_command;
+pub mod save;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -69,7 +69,7 @@ pub struct CommandContext<'a> {
     pub ctx: &'a Context,
     pub msg: &'a Message,
     pub bot: &'a Bot,
-    
+
     pub bot_config: Arc<RwLock<BotConfig>>,
     pub user_config: Arc<RwLock<UserConfig>>,
     pub guild_config: Arc<RwLock<GuildConfig>>,

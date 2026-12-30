@@ -3,7 +3,6 @@ use anyhow::anyhow;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use serenity::all::{GuildId, UserId};
-use std::mem::DropGuard;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;

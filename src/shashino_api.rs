@@ -1,13 +1,13 @@
-use std::sync::Arc;
+use crate::orbs::{CurrencyProvider, TransactionResult};
 use anyhow::anyhow;
 use async_trait::async_trait;
-use reqwest::{Client, ClientBuilder, RequestBuilder, Response, StatusCode};
 use reqwest::header::HeaderMap;
+use reqwest::{Client, ClientBuilder, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use serde_with::{serde_as, DisplayFromStr};
+use serde_with::{DisplayFromStr, serde_as};
 use serenity::all::UserId;
-use crate::orbs::{CurrencyProvider, TransactionResult};
+use std::sync::Arc;
 
 #[serde_as]
 #[derive(Debug, Default, Serialize, Deserialize)]

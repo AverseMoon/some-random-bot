@@ -9,24 +9,28 @@ pub mod emotes;
 use crate::commands::help::HalpCommand;
 use crate::commands::kys::KysCommand;
 use crate::commands::orbs::OrbsCommand;
-use crate::commands::saveme::SaveMeCommand;
+use crate::commands::save::SaveCommand;
 use crate::commands::sue::SueCommand;
 use crate::commands::*;
 use crate::config::{ConfigManager, MemberId};
+use crate::emotes::Emotes;
 use crate::orbs::CurrencyProvider;
 use serenity::all::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
-use std::{env, fs};
+use std::env;
+use anyhow::anyhow;
 use tokio::sync::{Notify, RwLock};
-use crate::emotes::Emotes;
+use crate::commands::Command;
 
 /// a trait to watch messages
 #[async_trait]
 pub trait MessageWatcher: Send + Sync {
+    #[allow(unused_variables)]
     async fn replied_to(self: Arc<Self>, bot: &Bot, ctx: &Context, message: &Message, reply: &Message) {}
 }
 
@@ -42,6 +46,9 @@ pub struct SaveShit {
 
     /// notifier for when a save has been finished
     pub saved: Notify,
+    /// notifier for when a load has been finished
+    pub loaded: Notify,
+    pub pause_autosave: AtomicBool,
 }
 
 #[derive(Default)]
@@ -80,31 +87,34 @@ pub struct BotWrapper(RwLock<Bot>);
 impl BotWrapper {
     pub async fn save_worker(self: Arc<Self>) {
         let ss = self.0.read().await.save_shit.clone();
-
-        loop {
-            if let Err(e) = self.0.read().await.save(&ss.data_folder).await {
-                eprintln!("save error: {}", e);
-            }
-
+        let save = async || {
+            if let Err(e) = self.0.read().await.save(&ss.data_folder).await { eprintln!("save error: {}", e); }
             ss.saved.notify_waiters();
+        };
+        let load = async || {
+            match ConfigManager::load(ss.data_folder.join("configs")).await {
+                Ok(c) => self.0.write().await.config = c,
+                Err(e) => eprintln!("load error: {}", e),
+            }
+            ss.loaded.notify_waiters();
+        };
+
+        save().await;
+        loop {
             tokio::select! { // await autosave interval and notifier at same time, saving when either finish
                 _ = tokio::time::sleep(Duration::from_secs(60)) => {
+                    if ss.pause_autosave.load(std::sync::atomic::Ordering::Relaxed) { continue; }
+                    save().await;
                 }
                 _ = ss.save.notified() => {
-                    println!("save requested...");
+                    save().await;
                 }
                 _ = ss.load.notified() => {
-                    println!("load requested...");
-                    match Bot::load(ss.data_folder.clone()).await {
-                        Ok(b) => *self.0.write().await = b,
-                        Err(e) => eprintln!("load error: {}", e),
-                    }
+                    load().await;
                 }
                 _ = tokio::signal::ctrl_c() => {
                     println!("saving before shutting down!");
-                    if let Err(e) = self.0.read().await.save(&ss.data_folder).await {
-                        eprintln!("save error: {}", e);
-                    }
+                    save().await;
                     exit(0)
                 }
             }
@@ -146,19 +156,29 @@ impl EventHandler for BotWrapper {
             None => Arc::new(RwLock::new(guild.read().await.default_member_config.clone())),
         };
 
-        let context = CommandContext {
+        let cctx = CommandContext {
             name, args,
             ctx: &ctx, msg: &msg,
             bot: &bot,
-
             bot_config: bot.config.bot_config.clone(),
             user_config: user,
             guild_config: guild,
             member_config: member,
         };
 
-        let Err(error) = bot.commands.execute(context).await else { return };
-        match error {
+        match match bot.commands.commands_by_name.get(name) {
+            Some(c) => match c.execute(cctx).await {
+                Ok(_) => return,
+                Err(e) => e,
+            },
+            None => match bot.config.bot_config.read().await.text_commands.get(name) {
+                Some(c) => match c.execute(cctx).await {
+                    Ok(_) => return,
+                    Err(e) => e,
+                },
+                None => anyhow!("command not found {name}").into(),
+            },
+        } {
             CommandError::Notify(error) => {
                 let _ = msg.reply(&ctx.http, error.to_string()).await;
                 eprintln!("Error while handling command '{}': {}", content, error);
@@ -192,7 +212,7 @@ async fn main() -> Result<()> {
     let commands = &mut bot.commands;
     commands.register("kys", KysCommand);
     commands.register("help", HalpCommand);
-    commands.register("saveme", SaveMeCommand);
+    commands.register("save", SaveCommand);
     commands.register("orbs", {
         let mut currency_providers: HashMap<String, (Arc<dyn CurrencyProvider>, (u32, u32))> = HashMap::new();
         if let Some(shashino) = bot.config.bot_config.read().await.shashino.clone() {
@@ -202,7 +222,7 @@ async fn main() -> Result<()> {
         OrbsCommand { currency_providers }
     });
     commands.register("sue", SueCommand);
-    for (name, command) in bot.config.bot_config.read().await.text_commands.clone() { commands.register(name, command); }
+    //for (name, command) in bot.config.bot_config.read().await.text_commands.clone() { commands.register(name, command); }
 
     let ss = bot.save_shit.clone();
     let handler = Arc::new(BotWrapper(RwLock::new(bot))); // wrap it in an rwlock for the ^load command
